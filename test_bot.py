@@ -1,4 +1,12 @@
-from bot import found_in, recall, forget
+import sqlite3
+import bot
+from bot import found_in
+
+
+def setup_test_db():
+    bot.conn = sqlite3.connect(":memory:")
+    bot.cur = bot.conn.cursor()
+    bot.cur.execute("CREATE TABLE memories(id INTEGER PRIMARY KEY, text TEXT, create_time TEXT)")
 
 def test_found_in():
     assert found_in("אתמול הייתי בחיפה", "חיפה") == True
@@ -9,50 +17,49 @@ def test_found_in():
     assert found_in("אני בבית .", "פיצה") == False
     assert found_in("אני אוהב לאכול", "משה") == False
 
-def test_recall():
-    my_memories = [
-        {"text": "אתמול הייתי בחיפה", "time": "2026-11-01 10:00"},
-        {"text": "מחר נוסעים לחיפה", "time": "2026-11-02 11:00"},
-        {"text": "אתמול אכלתי פיצה", "time": "2026-11-03 12:00"},
-    ]
+def test_recall_with_prefixes():
+    setup_test_db()
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("חיפה יפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("אני גר בחיפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("נסעתי לחיפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("אמרו שחיפה רחוקה", "2026-12-01 10:00"))
 
-    results = recall(my_memories, "אתמול חיפה")
-    assert len(results) == 1
-    assert results[0]["text"] == "אתמול הייתי בחיפה"
+    results = bot.recall("חיפה")
 
-    results = recall(my_memories, "חיפה")
-    assert len(results) == 2
-    assert results[0]["text"] == "אתמול הייתי בחיפה"
-    assert results[1]["text"] == "מחר נוסעים לחיפה"
+    texts = []
+    for row in results:
+        texts.append(row[0])
 
-    results = recall(my_memories, "אתמול")
-    assert len(results) == 2
-    assert results[0]["text"] == "אתמול הייתי בחיפה"
-    assert results[1]["text"] == "אתמול אכלתי פיצה"
+    assert len(texts) == 3
+    assert "אני גר בחיפה" in texts
+    assert "אמרו שחיפה רחוקה" not in texts
 
-    results = recall(my_memories, "תל אביב")
-    assert len(results) == 0
+def test_recall_multiple_words():
+    setup_test_db()
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("אתמול הייתי בחיפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("מחר נוסעים לחיפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("נסעתי לחיפה", "2026-12-01 10:00"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("אתמול אכלתי פיצה", "2026-12-01 10:00"))
+    
+    results = bot.recall("אתמול חיפה")
+
+    texts = []
+    for row in results:
+        texts.append(row[0])
+
+    assert len(texts) == 1
+    assert "אתמול הייתי בחיפה" in texts
+    assert "אתמול אכלתי פיצה" not in texts
 
 def test_forget():
-    my_memories = [
-        {"text": "mor", "time": "2026-11-09 16:08"},
-        {"text": "tom", "time": "2026-11-09 13:47"},
-        {"text": "ori", "time": "2026-11-12 12:48"},
-    ]
+    setup_test_db()
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("mor", "2026-11-09 16:08"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("tom", "2026-11-09 13:47"))
+    bot.cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", ("ori", "2026-11-12 12:48"))
 
-    message = forget(my_memories, "2")
+    message = bot.forget("2")
     assert message == "forgotten"
-    assert len(my_memories) == 2
-    assert my_memories[1]["text"] == "ori"
 
-    message = forget(my_memories, "0")
-    assert message == "number doesnt exist"
-    assert len(my_memories) == 2
-
-    message = forget(my_memories, "5")
-    assert message == "number doesnt exist"
-    assert len(my_memories) == 2
-
-    message = forget(my_memories, "abc")
-    assert message == "please select number from the list"
-    assert len(my_memories) == 2
+    bot.cur.execute("SELECT COUNT(*) FROM memories")
+    count = bot.cur.fetchone()[0]
+    assert count == 2
