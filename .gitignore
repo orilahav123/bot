@@ -1,2 +1,4 @@
 memories.txt
 memories.db
+__pycache__/
+.pytest_cache/
