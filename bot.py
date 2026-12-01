@@ -1,26 +1,17 @@
-import os
+
 from datetime import datetime
 
-memories = []
+import sqlite3
+conn = sqlite3.connect("memories.db")
+cur = conn.cursor()
+cur.execute("""
+CREATE TABLE IF NOT EXISTS memories(
+id INTEGER PRIMARY KEY,
+text TEXT,
+create_time TEXT
+)
+""")
 
-def save():
-    file = open("memories.txt", "w")
-    for memory in memories:
-        file.write(memory["time"] + "|" + memory["text"] + "\n")
-    file.close()
-
-def load():
-    if os.path.exists("memories.txt"):
-        file = open("memories.txt", "r")
-        for line in file:
-            clean = line.strip()
-            if "|" in clean:
-                pieces = clean.split("|", 1)
-                memory = {"time": pieces[0], "text": pieces[1]}
-            else:
-                memory = {"time": "unknown", "text": clean}
-            memories.append(memory)
-        file.close()
 
 def found_in(memory,search):
     prefixes = ["ל", "מ", "ב", "ה", "ו"]
@@ -33,33 +24,31 @@ def found_in(memory,search):
                 return True
     return False
 
-def recall(memories, query):
+def recall(query):
     words = query.split()
     results = []
-    for memory in memories:
+    for row in cur.execute("SELECT text, create_time FROM memories"):
         all_words = True
         for word in words:
-            if not found_in(memory["text"], word):
+            if not found_in(row[0], word):
                 all_words = False
         if all_words == True:
-            results.append(memory)
+            results.append(row)
     return results
 
-def forget(memories,number_text):
+def forget(number_text):
     if number_text.isdigit():
         num = int(number_text)
-        if num >= 1 and num <= len(memories):
-            index = num - 1
-            del memories[index]
-            return "forgotten"
-        else:
+        cur.execute("DELETE FROM memories WHERE id = ?", (num,))
+        conn.commit()
+        if cur.rowcount == 0:
             return "number doesnt exist"
+        return "forgotten"
     else:
-        return "please select number from the list"  
+        return "please select number from the list"
 
 
 def main():
-    load()
     sentence = " "
     while sentence.lower() != "exit":
         sentence = input(" ")
@@ -68,35 +57,30 @@ def main():
         if parts[0] == "remember":
             if len(parts) > 1:
                 now = datetime.now().strftime("%Y-%m-%d %H:%M")
-                new_memory = {"text": parts[1], "time": now}
-                memories.append(new_memory)
-                save()
+                cur.execute("INSERT INTO memories (text, create_time) VALUES (?, ?)", (parts[1], now))
+                conn.commit()
                 print("saved")
             else:
                 print("remember what?")
         elif parts[0] == "list":
-            number = 1
-            for memory in memories:
-                print(number, memory["text"], "(" + memory["time"] + ")")
-                number = number + 1
+            for row in cur.execute("SELECT id, text, create_time FROM memories"):
+                print(row[0], row[1], "(" + row[2] + ")")
         elif parts[0] == "forget":
             if len(parts) > 1:
-                message =forget (memories,parts[1])
-                if message == "forgotten":
-                    save()
+                message = forget(parts[1])
                 print(message)
             else:
                 print("which number to forget?")
         elif parts[0] == "recall":
             if len(parts) > 1:
-                results = recall(memories, parts[1])
+                results = recall(parts[1])
                 if len(results) == 0:
                     print("memory doesnt exist")
                 else:
-                    for memory in results:
-                        print(memory["text"], "(" + memory["time"] + ")")
+                    for row in results:
+                        print(row[0], "(" + row[1] + ")")
             else:
-                print("recall what?")
+                print("recall what?")             
 
 if __name__ == "__main__":
     main()
